@@ -22,8 +22,9 @@ use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Env,
 };
 
-/// Shortest allowed stream: one minute.
-pub const MIN_DURATION: u64 = 60;
+/// Shortest allowed stream: five minutes, giving clients enough time to
+/// observe, index, and settle a stream in practical deployments.
+pub const MIN_DURATION: u64 = 5 * 60;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
