@@ -28,6 +28,7 @@ use soroban_sdk::{
 
 pub const MAX_SIGNERS: u32 = 10;
 pub const PROPOSAL_TTL_SECS: u64 = 7 * 24 * 60 * 60;
+pub const MAX_MEMO_LEN: u32 = 256;
 /// Delay between a fund-moving proposal and its execution. One day gives
 /// signers time to react if a key is compromised.
 pub const FUND_MOVEMENT_TIMELOCK_SECS: u64 = 24 * 60 * 60;
@@ -55,6 +56,7 @@ pub enum TreasuryError {
     TooManyVaults = 17,
     /// A fund-moving proposal was executed before its timelock elapsed.
     TimelockNotElapsed = 18,
+    InvalidMemo = 19,
 }
 
 #[contracttype]
@@ -212,6 +214,9 @@ impl Treasury {
     ) -> Result<u64, TreasuryError> {
         proposer.require_auth();
         Self::require_signer(&env, &proposer)?;
+        if memo.len() > MAX_MEMO_LEN {
+            return Err(TreasuryError::InvalidMemo);
+        }
         match &action {
             Action::Withdraw(_, _, amount)
             | Action::VaultDeposit(_, _, amount)
