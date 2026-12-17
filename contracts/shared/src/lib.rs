@@ -22,8 +22,8 @@ pub const DAY_IN_LEDGERS: u32 = 17_280;
 pub const INSTANCE_BUMP: u32 = 30 * DAY_IN_LEDGERS;
 pub const INSTANCE_THRESHOLD: u32 = INSTANCE_BUMP - DAY_IN_LEDGERS;
 
-/// Persistent records (payments, escrows, balances) live ~90 days between
-/// touches and are bumped back up whenever they are read or written.
+/// Persistent records (payments, escrows, balances) are bumped back up to at
+/// most ~90 days whenever they are read or written, bounded by the network TTL.
 pub const PERSISTENT_BUMP: u32 = 90 * DAY_IN_LEDGERS;
 pub const PERSISTENT_THRESHOLD: u32 = PERSISTENT_BUMP - DAY_IN_LEDGERS;
 
@@ -72,9 +72,11 @@ pub fn extend_persistent<K>(env: &Env, key: &K)
 where
     K: IntoVal<Env, Val>,
 {
+    let bump = PERSISTENT_BUMP.min(env.ledger().max_entry_ttl());
+    let threshold = PERSISTENT_THRESHOLD.min(bump.saturating_sub(DAY_IN_LEDGERS));
     env.storage()
         .persistent()
-        .extend_ttl(key, PERSISTENT_THRESHOLD, PERSISTENT_BUMP);
+        .extend_ttl(key, threshold, bump);
 }
 
 /// Checks if a persistent storage entry has expired.

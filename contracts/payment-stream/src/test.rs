@@ -176,6 +176,13 @@ fn creation_validation() {
 }
 
 #[test]
+fn admin_can_be_transferred() {
+    let s = setup();
+    let new_admin = Address::generate(&s.env);
+    s.c.transfer_admin(&new_admin);
+}
+
+#[test]
 fn pause_blocks_new_streams_and_withdrawals_but_not_cancel() {
     let s = setup();
     let id = open(&s);

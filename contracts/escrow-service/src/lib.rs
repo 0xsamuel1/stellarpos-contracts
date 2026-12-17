@@ -328,7 +328,11 @@ impl EscrowService {
         if amount <= 0 {
             return Err(EscrowError::InvalidAmount);
         }
-        if buyer == seller || arbiter == buyer || arbiter == seller {
+        if buyer == seller
+            || arbiter == buyer
+            || arbiter == seller
+            || arbiter == env.current_contract_address()
+        {
             return Err(EscrowError::InvalidParties);
         }
         let now = env.ledger().timestamp();
