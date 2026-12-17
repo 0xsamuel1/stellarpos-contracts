@@ -98,6 +98,27 @@ fn non_signers_cannot_propose_or_approve() {
 }
 
 #[test]
+fn proposal_memo_length_is_bounded() {
+    let s = setup();
+    let max_memo = String::from_bytes(
+        &s.env,
+        &soroban_sdk::Bytes::from_slice(&s.env, &[b'x'; MAX_MEMO_LEN as usize]),
+    );
+    let too_long = String::from_bytes(
+        &s.env,
+        &soroban_sdk::Bytes::from_slice(&s.env, &[b'x'; MAX_MEMO_LEN as usize + 1]),
+    );
+    assert!(s
+        .t
+        .try_propose(&s.a, &Action::Unfreeze, &max_memo)
+        .is_ok());
+    assert_eq!(
+        s.t.try_propose(&s.a, &Action::Unfreeze, &too_long),
+        Err(Ok(TreasuryError::InvalidMemo))
+    );
+}
+
+#[test]
 fn any_signer_can_freeze_but_unfreeze_needs_quorum() {
     let s = setup();
     let to = Address::generate(&s.env);

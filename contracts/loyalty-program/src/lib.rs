@@ -47,6 +47,7 @@ pub enum LoyaltyError {
     Overflow = 10,
     TooManyProcessors = 11,
     ProcessorNotFound = 12,
+    AccountFrozen = 13,
 }
 
 #[contracttype]
@@ -120,6 +121,7 @@ enum DataKey {
     Paused,
     Program(Address),
     Account(Address, Address),
+    FrozenAccount(Address, Address),
 }
 
 #[contractevent]
@@ -159,6 +161,16 @@ pub struct TierChanged {
     #[topic]
     pub customer: Address,
     pub tier: Tier,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AccountFreezeChanged {
+    #[topic]
+    pub merchant: Address,
+    #[topic]
+    pub customer: Address,
+    pub frozen: bool,
 }
 
 /// Points earned for `amount` at `tier`: whole units times the program rate,
@@ -313,6 +325,45 @@ impl LoyaltyProgram {
         Ok(())
     }
 
+    /// Prevents a customer from redeeming points with this merchant.
+    pub fn freeze_account(
+        env: Env,
+        merchant: Address,
+        customer: Address,
+    ) -> Result<(), LoyaltyError> {
+        merchant.require_auth();
+        Self::program(&env, &merchant)?;
+        let key = DataKey::FrozenAccount(merchant.clone(), customer.clone());
+        env.storage().persistent().set(&key, &true);
+        extend_persistent(&env, &key);
+        AccountFreezeChanged {
+            merchant,
+            customer,
+            frozen: true,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Restores redemption access for a previously frozen customer.
+    pub fn unfreeze_account(
+        env: Env,
+        merchant: Address,
+        customer: Address,
+    ) -> Result<(), LoyaltyError> {
+        merchant.require_auth();
+        Self::program(&env, &merchant)?;
+        let key = DataKey::FrozenAccount(merchant.clone(), customer.clone());
+        env.storage().persistent().remove(&key);
+        AccountFreezeChanged {
+            merchant,
+            customer,
+            frozen: false,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     // ---------------------------------------------------------------------
     // Earning and redeeming
     // ---------------------------------------------------------------------
@@ -399,6 +450,18 @@ impl LoyaltyProgram {
             return Err(LoyaltyError::InvalidAmount);
         }
         Self::program(&env, &merchant)?;
+
+        if env
+            .storage()
+            .persistent()
+            .get::<_, bool>(&DataKey::FrozenAccount(
+                merchant.clone(),
+                customer.clone(),
+            ))
+            .unwrap_or(false)
+        {
+            return Err(LoyaltyError::AccountFrozen);
+        }
 
         let key = DataKey::Account(merchant.clone(), customer.clone());
         let mut account: Account = env

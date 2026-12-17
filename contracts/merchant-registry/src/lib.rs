@@ -94,8 +94,8 @@ pub struct MerchantStatusChanged {
     pub status: MerchantStatus,
 }
 
-/// One compact event for an administrative batch operation. Individual
-/// status events are intentionally not emitted by `approve_many`.
+/// Summary event for an administrative batch operation. Each changed
+/// merchant also emits an individual `MerchantStatusChanged` event.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MerchantBatchStatusChanged {
@@ -276,7 +276,7 @@ impl MerchantRegistry {
         Self::admin(&env)?.require_auth();
         let mut approved = 0;
         for owner in owners.iter() {
-            if Self::apply_status_silent(
+            if Self::apply_status(
                 &env,
                 owner,
                 MerchantStatus::Pending,

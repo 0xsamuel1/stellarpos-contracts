@@ -78,6 +78,23 @@ fn redemption_spends_points_but_never_demotes_tier() {
 }
 
 #[test]
+fn merchant_can_freeze_and_unfreeze_customer_redemptions() {
+    let s = setup();
+    s.client
+        .accrue(&s.merchant, &s.merchant, &s.customer, &UNIT);
+
+    s.client.freeze_account(&s.merchant, &s.customer);
+    assert_eq!(
+        s.client
+            .try_redeem(&s.merchant, &s.customer, &1),
+        Err(Ok(LoyaltyError::AccountFrozen))
+    );
+
+    s.client.unfreeze_account(&s.merchant, &s.customer);
+    assert_eq!(s.client.redeem(&s.merchant, &s.customer, &1), 9);
+}
+
+#[test]
 fn over_redemption_fails() {
     let s = setup();
     s.client
