@@ -147,6 +147,17 @@ pub struct PointsRedeemed {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PointsCorrected {
+    #[topic]
+    pub merchant: Address,
+    #[topic]
+    pub customer: Address,
+    pub delta: i64,
+    pub balance: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProcessorAccess {
     #[topic]
     pub processor: Address,
@@ -480,6 +491,52 @@ impl LoyaltyProgram {
             merchant,
             customer,
             points,
+        }
+        .publish(&env);
+        Ok(account.points)
+    }
+
+    /// Applies a merchant-authorized correction to a customer's spendable
+    /// points balance. Corrections never change lifetime points or tier
+    /// history, and a negative correction cannot exceed the current balance.
+    pub fn correct_points(
+        env: Env,
+        merchant: Address,
+        customer: Address,
+        delta: i64,
+    ) -> Result<u64, LoyaltyError> {
+        Self::require_not_paused(&env)?;
+        merchant.require_auth();
+        if delta == 0 {
+            return Err(LoyaltyError::InvalidAmount);
+        }
+        Self::program(&env, &merchant)?;
+
+        let key = DataKey::Account(merchant.clone(), customer.clone());
+        let mut account: Account = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(LoyaltyError::NotEnrolled)?;
+        if delta < 0 {
+            let deduction = delta.unsigned_abs();
+            if deduction > account.points {
+                return Err(LoyaltyError::InsufficientPoints);
+            }
+            account.points -= deduction;
+        } else {
+            account.points = account
+                .points
+                .checked_add(delta as u64)
+                .ok_or(LoyaltyError::Overflow)?;
+        }
+        env.storage().persistent().set(&key, &account);
+        extend_persistent(&env, &key);
+        PointsCorrected {
+            merchant,
+            customer,
+            delta,
+            balance: account.points,
         }
         .publish(&env);
         Ok(account.points)
