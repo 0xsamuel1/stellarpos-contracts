@@ -350,6 +350,15 @@ impl MerchantRegistry {
             return Err(RegistryError::InvalidStatusTransition);
         }
         Self::apply_status_unchecked(&env, owner.clone(), MerchantStatus::Deregistered)?;
+        let count: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MerchantCount)
+            .unwrap_or(1);
+        env.storage()
+            .instance()
+            .set(&DataKey::MerchantCount, &count.saturating_sub(1));
+        extend_instance(&env);
         if let Some(escrow) = env.storage().instance().get(&DataKey::EscrowService) {
             EscrowClient::new(&env, &escrow).cancel_for_merchant(&owner);
         }

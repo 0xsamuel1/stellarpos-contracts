@@ -152,6 +152,16 @@ pub struct ProposalExecuted {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VaultWithdrawalExecuted {
+    #[topic]
+    pub proposal_id: u64,
+    pub vault: Address,
+    pub shares: i128,
+    pub amount_received: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TreasuryFrozen {
     pub by: Address,
     pub frozen: bool,
@@ -367,7 +377,15 @@ impl Treasury {
             Action::VaultWithdraw(vault, shares) => {
                 // Allowed while frozen and for revoked vaults: it only ever
                 // brings funds back into the treasury.
-                VaultClient::new(&env, &vault).withdraw(&env.current_contract_address(), &shares);
+                let amount_received =
+                    VaultClient::new(&env, &vault).withdraw(&env.current_contract_address(), &shares);
+                VaultWithdrawalExecuted {
+                    proposal_id: id,
+                    vault: vault.clone(),
+                    shares: *shares,
+                    amount_received,
+                }
+                .publish(&env);
             }
         }
         extend_instance(&env);

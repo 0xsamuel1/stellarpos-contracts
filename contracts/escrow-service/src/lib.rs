@@ -469,6 +469,8 @@ impl EscrowService {
         escrow.seller.require_auth();
         let now = env.ledger().timestamp();
         if now < escrow.release_at {
+            return Err(EscrowError::ReleaseNotDue);
+        }
         // The escrow remains live through the exact release ledger close.
         // A claim is due only strictly after `release_at`, so a transaction at
         // the boundary is not incorrectly treated as expired (#119).
@@ -476,7 +478,7 @@ impl EscrowService {
             .release_at
             .checked_add(SETTLEMENT_GRACE_PERIOD)
             .ok_or(EscrowError::Overflow)?;
-        if env.ledger().timestamp() <= claim_after {
+        if now > claim_after {
             return Err(EscrowError::ReleaseNotDue);
         }
         if now > escrow.expires_at {
@@ -879,7 +881,8 @@ impl EscrowService {
                     &escrow.seller,
                     &cover,
                 );
-                env.storage().persistent().set(&pool_key, &(pool - cover));
+                let new_pool = pool.checked_sub(cover).ok_or(EscrowError::Overflow)?;
+                env.storage().persistent().set(&pool_key, &new_pool);
                 extend_persistent(env, &pool_key);
             }
         }
