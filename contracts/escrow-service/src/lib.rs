@@ -21,6 +21,29 @@
 //! * Disputes freeze the escrow. The arbiter splits the remaining funds by
 //!   basis points. If the arbiter misses `arbitration_window`, anyone can
 //!   apply the default ruling for the dispute reason (see [`dispute`]).
+//!
+//! ## Escrow insurance
+//!
+//! The seller opts into insurance by authorizing [`EscrowService::create_insured`].
+//! The buyer pays a premium of 1% of the escrow amount, rounded down to the
+//! token's smallest unit, in addition to the escrow payment. This premium is
+//! transferred to the contract and added to the shared insurance reserve for
+//! that asset; it is not returned when the escrow settles.
+//!
+//! If a dispute resolution refunds any remaining escrow funds to the buyer,
+//! the seller may receive reimbursement from that asset's reserve. Reimbursement
+//! is limited to the smallest of the buyer's refund, 10% of the original escrow
+//! amount, and the reserve's available balance. Reserves are tracked separately
+//! for each asset, so premiums and claims in one asset do not affect another.
+//! `insurance_balance` reports the accounted reserve for an asset. If the
+//! reserve is depleted, or is smaller than the applicable reimbursement, the
+//! seller receives only the available balance; any uncovered amount is not
+//! guaranteed or paid later.
+//!
+//! Insurance is therefore limited protection, not a guarantee of recovering
+//! the seller's loss. Coverage depends on the dispute outcome and shared pool
+//! balance, which can be reduced by claims from other insured escrows. Sellers
+//! should consider this risk before authorizing an insured escrow.
 
 #![no_std]
 
