@@ -96,8 +96,8 @@ pub enum EscrowError {
     InvalidSplit = 17,
     Overflow = 18,
     EscrowExpired = 19,
-    UnsupportedSchemaVersion = 19,
-    MerchantEscrowLimit = 20,
+    UnsupportedSchemaVersion = 20,
+    MerchantEscrowLimit = 21,
 }
 
 #[contracttype]
@@ -196,6 +196,10 @@ enum DataKey {
     MerchantEscrows(Address),
     DefaultArbitrationWindow,
     MerchantArbitrationWindow(Address),
+    SchemaVersion,
+    DisputeDeadlineLedger(u64),
+    LockUntil(u64),
+    MinLockPeriod,
 }
 
 #[contractevent]
@@ -362,16 +366,15 @@ impl EscrowService {
             return Err(EscrowError::InvalidParties);
         }
         let now = env.ledger().timestamp();
-        if release_at <= now
-            || expires_at <= release_at
-            || !(MIN_ARBITRATION_WINDOW..=MAX_ARBITRATION_WINDOW).contains(&arbitration_window)
-        {
         let arbitration_window = if arbitration_window == 0 {
             Self::resolve_arbitration_window(&env, &seller)
         } else {
             arbitration_window
         };
-        if release_at <= now || !Self::valid_arbitration_window(arbitration_window) {
+        if release_at <= now
+            || expires_at <= release_at
+            || !Self::valid_arbitration_window(arbitration_window)
+        {
             return Err(EscrowError::InvalidSchedule);
         }
 
