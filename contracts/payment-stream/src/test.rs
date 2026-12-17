@@ -40,9 +40,17 @@ fn setup() -> Setup<'static> {
     }
 }
 
-/// 3,600 units over one hour starting now: one unit per second.
+/// 3,600 units over one hour starting one minute from now: one unit per second.
 fn open(s: &Setup) -> u64 {
-    s.c.create(&s.payer, &s.recipient, &s.asset, &3_600, &T0, &(T0 + HOUR))
+    let start = T0 + MIN_DURATION;
+    s.c.create(
+        &s.payer,
+        &s.recipient,
+        &s.asset,
+        &3_600,
+        &start,
+        &(start + HOUR),
+    )
 }
 
 fn at(s: &Setup, t: u64) {
@@ -55,9 +63,9 @@ fn deposit_is_locked_and_accrues_linearly() {
     let id = open(&s);
     assert_eq!(s.token.balance(&s.c.address), 3_600);
     assert_eq!(s.c.available(&id), 0);
-    at(&s, T0 + 900);
+    at(&s, T0 + MIN_DURATION + 900);
     assert_eq!(s.c.available(&id), 900);
-    at(&s, T0 + HOUR + 10);
+    at(&s, T0 + MIN_DURATION + HOUR + 10);
     assert_eq!(s.c.available(&id), 3_600);
 }
 
@@ -65,14 +73,14 @@ fn deposit_is_locked_and_accrues_linearly() {
 fn recipient_withdraws_what_has_accrued() {
     let s = setup();
     let id = open(&s);
-    at(&s, T0 + 600);
+    at(&s, T0 + MIN_DURATION + 600);
     assert_eq!(s.c.withdraw(&id), 600);
     assert_eq!(s.token.balance(&s.recipient), 600);
     assert_eq!(
         s.c.try_withdraw(&id),
         Err(Ok(StreamError::NothingToWithdraw))
     );
-    at(&s, T0 + 1_000);
+    at(&s, T0 + MIN_DURATION + 1_000);
     assert_eq!(s.c.withdraw(&id), 400);
     assert_eq!(s.c.get_stream(&id).withdrawn, 1_000);
 }
@@ -81,12 +89,19 @@ fn recipient_withdraws_what_has_accrued() {
 fn final_withdrawal_settles_without_dust() {
     let s = setup();
     // 1,000 over 3,600 s does not divide evenly; nothing may be left behind.
-    let id =
-        s.c.create(&s.payer, &s.recipient, &s.asset, &1_000, &T0, &(T0 + HOUR));
-    at(&s, T0 + 1_234);
+    let start = T0 + MIN_DURATION;
+    let id = s.c.create(
+        &s.payer,
+        &s.recipient,
+        &s.asset,
+        &1_000,
+        &start,
+        &(start + HOUR),
+    );
+    at(&s, start + 1_234);
     let first = s.c.withdraw(&id);
     assert_eq!(first, 342); // floor(1000 * 1234 / 3600)
-    at(&s, T0 + HOUR);
+    at(&s, start + HOUR);
     assert_eq!(s.c.withdraw(&id), 1_000 - first);
     assert_eq!(s.token.balance(&s.c.address), 0);
     assert_eq!(s.c.get_stream(&id).status, StreamStatus::Settled);
@@ -96,9 +111,9 @@ fn final_withdrawal_settles_without_dust() {
 fn cancel_splits_earned_and_unearned() {
     let s = setup();
     let id = open(&s);
-    at(&s, T0 + 1_000);
+    at(&s, T0 + MIN_DURATION + 1_000);
     s.c.withdraw(&id); // 1,000 already out
-    at(&s, T0 + 1_500);
+    at(&s, T0 + MIN_DURATION + 1_500);
     assert_eq!(s.c.cancel(&s.payer, &id), (500, 2_100));
     assert_eq!(s.token.balance(&s.recipient), 1_500);
     assert_eq!(s.token.balance(&s.payer), 100_000 - 1_500);
@@ -122,7 +137,7 @@ fn only_parties_can_cancel_and_not_after_the_end() {
     );
 
     let late = open(&s);
-    at(&s, T0 + HOUR);
+    at(&s, T0 + MIN_DURATION + HOUR);
     assert_eq!(
         s.c.try_cancel(&s.payer, &late),
         Err(Ok(StreamError::StreamEnded))
@@ -170,9 +185,40 @@ fn creation_validation() {
         Err(Ok(StreamError::InvalidSchedule))
     );
     assert_eq!(
-        c.try_create(&s.payer, &s.recipient, &s.asset, &10, &T0, &(T0 + 59)),
+        c.try_create(&s.payer, &s.recipient, &s.asset, &10, &T0, &(T0 + HOUR)),
         Err(Ok(StreamError::InvalidSchedule))
     );
+    assert_eq!(
+        c.try_create(
+            &s.payer,
+            &s.recipient,
+            &s.asset,
+            &10,
+            &(T0 + MIN_DURATION - 1),
+            &(T0 + HOUR)
+        ),
+        Err(Ok(StreamError::InvalidSchedule))
+    );
+    assert_eq!(
+        c.try_create(
+            &s.payer,
+            &s.recipient,
+            &s.asset,
+            &10,
+            &(T0 + MIN_DURATION),
+            &(T0 + MIN_DURATION + 59)
+        ),
+        Err(Ok(StreamError::InvalidSchedule))
+    );
+    let id = c.create(
+        &s.payer,
+        &s.recipient,
+        &s.asset,
+        &10,
+        &(T0 + MIN_DURATION),
+        &(T0 + MIN_DURATION * 2),
+    );
+    assert_eq!(c.get_stream(&id).start, T0 + MIN_DURATION);
 }
 
 #[test]
@@ -186,7 +232,7 @@ fn admin_can_be_transferred() {
 fn pause_blocks_new_streams_and_withdrawals_but_not_cancel() {
     let s = setup();
     let id = open(&s);
-    at(&s, T0 + 60);
+    at(&s, T0 + MIN_DURATION + 60);
     s.c.pause();
     assert_eq!(s.c.try_withdraw(&id), Err(Ok(StreamError::Paused)));
     assert_eq!(

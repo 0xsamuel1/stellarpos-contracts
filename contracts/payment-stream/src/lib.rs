@@ -146,7 +146,9 @@ impl PaymentStream {
         if payer == recipient {
             return Err(StreamError::InvalidParties);
         }
-        if start < env.ledger().timestamp() || end < start.saturating_add(MIN_DURATION) {
+        if start < env.ledger().timestamp().saturating_add(MIN_DURATION)
+            || end < start.saturating_add(MIN_DURATION)
+        {
             return Err(StreamError::InvalidSchedule);
         }
 
