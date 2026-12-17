@@ -263,6 +263,14 @@ impl PaymentStream {
         Ok(())
     }
 
+    pub fn transfer_admin(env: Env, new_admin: Address) -> Result<(), StreamError> {
+        Self::admin(&env)?.require_auth();
+        new_admin.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        extend_instance(&env);
+        Ok(())
+    }
+
     pub fn get_stream(env: Env, id: u64) -> Result<Stream, StreamError> {
         Self::load(&env, id)
     }

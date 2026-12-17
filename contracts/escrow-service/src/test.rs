@@ -70,6 +70,25 @@ fn create_moves_funds_into_escrow() {
 }
 
 #[test]
+fn create_rejects_contract_as_arbiter() {
+    let s = setup();
+    let now = s.env.ledger().timestamp();
+    assert_eq!(
+        s.client.try_create(
+            &s.buyer,
+            &s.seller,
+            &s.client.address,
+            &s.asset,
+            &1_000,
+            &(now + 3 * DAY),
+            &(2 * DAY),
+            &(now + 4 * DAY),
+        ),
+        Err(Ok(EscrowError::InvalidParties))
+    );
+}
+
+#[test]
 fn insured_escrow_funds_pool_and_covers_small_dispute_refund() {
     let s = setup();
     let now = s.env.ledger().timestamp();
