@@ -57,6 +57,8 @@ use soroban_sdk::{
 };
 
 pub const MAX_EVIDENCE: u32 = 10;
+/// Maximum active/history escrow IDs retained for one merchant.
+pub const MAX_ESCROWS_PER_MERCHANT: u32 = 1_000;
 pub const MIN_ESCROW_LOCK_PERIOD: u64 = 60 * 60;
 /// Protected period after nominal release during which buyer disputes remain open (#123).
 pub const SETTLEMENT_GRACE_PERIOD: u64 = 5 * 60;
@@ -95,6 +97,7 @@ pub enum EscrowError {
     Overflow = 18,
     EscrowExpired = 19,
     UnsupportedSchemaVersion = 19,
+    MerchantEscrowLimit = 20,
 }
 
 #[contracttype]
@@ -391,7 +394,7 @@ impl EscrowService {
             expires_at,
         };
         Self::save(&env, &escrow);
-        Self::track_merchant_escrow(&env, &seller, id);
+        Self::track_merchant_escrow(&env, &seller, id)?;
         env.storage().instance().set(&DataKey::Count, &id);
         extend_instance(&env);
 
@@ -840,16 +843,20 @@ impl EscrowService {
             .unwrap_or(DEFAULT_ARBITRATION_WINDOW)
     }
 
-    fn track_merchant_escrow(env: &Env, merchant: &Address, id: u64) {
+    fn track_merchant_escrow(env: &Env, merchant: &Address, id: u64) -> Result<(), EscrowError> {
         let key = DataKey::MerchantEscrows(merchant.clone());
         let mut ids: Vec<u64> = env
             .storage()
             .persistent()
             .get(&key)
             .unwrap_or_else(|| Vec::new(env));
+        if ids.len() >= MAX_ESCROWS_PER_MERCHANT {
+            return Err(EscrowError::MerchantEscrowLimit);
+        }
         ids.push_back(id);
         env.storage().persistent().set(&key, &ids);
         extend_persistent(env, &key);
+        Ok(())
     }
 
     fn require_not_paused(env: &Env) -> Result<(), EscrowError> {
@@ -888,7 +895,7 @@ impl EscrowService {
         let remaining = escrow.remaining();
         let to_buyer = bps_of(remaining, buyer_bps).ok_or(EscrowError::InvalidSplit)?;
         let to_seller = remaining - to_buyer;
-        if to_seller > 0 {
+        if to_seller > 0 || to_buyer > 0 {
             Self::require_release_unlocked(env, &escrow)?;
         }
         if to_buyer > 0
