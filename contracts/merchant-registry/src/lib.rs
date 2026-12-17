@@ -470,7 +470,7 @@ impl MerchantRegistry {
     }
 
     fn require_not_paused(env: &Env) -> Result<(), RegistryError> {
-        if Self::is_paused(env.clone()) {
+        if Self::is_paused(env) {
             return Err(RegistryError::Paused);
         }
         Ok(())
