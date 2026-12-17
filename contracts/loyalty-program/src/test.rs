@@ -106,6 +106,47 @@ fn over_redemption_fails() {
 }
 
 #[test]
+fn merchant_can_correct_spendable_points_without_changing_lifetime() {
+    let s = setup();
+    s.client
+        .accrue(&s.merchant, &s.merchant, &s.customer, &(100 * UNIT));
+
+    assert_eq!(
+        s.client
+            .correct_points(&s.merchant, &s.customer, &250),
+        1_250
+    );
+    assert_eq!(
+        s.client
+            .correct_points(&s.merchant, &s.customer, &-100),
+        1_150
+    );
+
+    let view = s.client.get_account(&s.merchant, &s.customer);
+    assert_eq!(view.points, 1_150);
+    assert_eq!(view.lifetime, 1_000);
+    assert_eq!(view.tier, Tier::Silver);
+}
+
+#[test]
+fn point_correction_rejects_zero_and_overdrafts() {
+    let s = setup();
+    s.client
+        .accrue(&s.merchant, &s.merchant, &s.customer, &UNIT);
+
+    assert_eq!(
+        s.client
+            .try_correct_points(&s.merchant, &s.customer, &0),
+        Err(Ok(LoyaltyError::InvalidAmount))
+    );
+    assert_eq!(
+        s.client
+            .try_correct_points(&s.merchant, &s.customer, &-11),
+        Err(Ok(LoyaltyError::InsufficientPoints))
+    );
+}
+
+#[test]
 fn only_merchant_or_registered_processor_can_accrue() {
     let s = setup();
     let stranger = Address::generate(&s.env);
