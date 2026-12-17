@@ -189,6 +189,7 @@ impl PaymentStream {
         let mut stream = Self::active(&env, id)?;
         stream.recipient.require_auth();
 
+        let expired = env.ledger().timestamp() >= stream.end;
         let amount = Self::available_now(&env, &stream)?;
         if amount <= 0 {
             return Err(StreamError::NothingToWithdraw);
@@ -199,7 +200,7 @@ impl PaymentStream {
             &amount,
         );
         stream.withdrawn += amount;
-        if stream.withdrawn == stream.deposit {
+        if expired || stream.withdrawn == stream.deposit {
             stream.status = StreamStatus::Settled;
         }
         Self::save(&env, &stream);
