@@ -57,6 +57,7 @@ pub enum TreasuryError {
     /// A fund-moving proposal was executed before its timelock elapsed.
     TimelockNotElapsed = 18,
     InvalidMemo = 19,
+    Overflow = 20,
 }
 
 #[contracttype]
@@ -245,7 +246,9 @@ impl Treasury {
             approvals,
             status: ProposalStatus::Open,
             created_at: now,
-            expires_at: now + PROPOSAL_TTL_SECS,
+            expires_at: now
+                .checked_add(PROPOSAL_TTL_SECS)
+                .ok_or(TreasuryError::Overflow)?,
         };
         Self::save(&env, &proposal);
         env.storage().instance().set(&DataKey::ProposalCount, &id);
@@ -379,7 +382,12 @@ impl Treasury {
                 }
                 // Allow the vault to pull exactly this amount, for this
                 // ledger only, then deposit. The vault can never take more.
-                token.approve(&this, &vault, &amount, &env.ledger().sequence());
+                let approval_expiry = env
+                    .ledger()
+                    .sequence()
+                    .checked_add(1)
+                    .ok_or(TreasuryError::Overflow)?;
+                token.approve(&this, &vault, &amount, &approval_expiry);
                 VaultClient::new(&env, &vault).deposit(&this, &amount);
             }
             Action::VaultWithdraw(vault, shares) => {

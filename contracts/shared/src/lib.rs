@@ -139,4 +139,9 @@ mod tests {
         assert_eq!(fee, 0);
         assert_eq!(net, -1_000);
     }
+
+    #[test]
+    fn split_fee_with_zero_bps_has_no_fee() {
+        assert_eq!(split_fee(123_456, 0), Some((0, 123_456)));
+    }
 }
