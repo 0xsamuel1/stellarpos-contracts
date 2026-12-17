@@ -256,6 +256,9 @@ impl Treasury {
     }
 
     pub fn approve(env: Env, signer: Address, id: u64) -> Result<u32, TreasuryError> {
+        if Self::is_frozen(env.clone()) {
+            return Err(TreasuryError::Frozen);
+        }
         signer.require_auth();
         Self::require_signer(&env, &signer)?;
         let mut proposal = Self::open_proposal(&env, id)?;

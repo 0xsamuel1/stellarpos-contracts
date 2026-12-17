@@ -122,6 +122,15 @@ fn any_signer_can_freeze_but_unfreeze_needs_quorum() {
 }
 
 #[test]
+fn approvals_are_rejected_while_frozen() {
+    let s = setup();
+    let id = s.t.propose(&s.a, &Action::Unfreeze, &memo(&s.env));
+    s.t.freeze(&s.c);
+
+    assert_eq!(s.t.try_approve(&s.b, &id), Err(Ok(TreasuryError::Frozen)));
+}
+
+#[test]
 fn proposals_expire() {
     let s = setup();
     let id = s.t.propose(&s.a, &Action::Unfreeze, &memo(&s.env));
